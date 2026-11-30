@@ -135,14 +135,17 @@ async function getDemucsProcessor(
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
-    // Use bundled JS glue (avoid Vite public/*.mjs ?import 500 error) while serving .wasm statically
-    ort.env.wasm.wasmPaths = {
-      wasm: `${window.location.origin}/ort/ort-wasm-simd-threaded.jsep.wasm`,
-    };
-    ort.env.wasm.numThreads =
-      typeof navigator !== 'undefined' && self.crossOriginIsolated
-        ? Math.min(8, navigator.hardwareConcurrency || 4)
-        : 1;
+    // Load WASM binary once via ArrayBuffer and keep numThreads=1 so Vite's single-bundle
+    // entry never executes inside a pthread WebWorker (where `document` is undefined).
+    // WebGPU handles heavy model ops on GPU; WASM fallback retains full SIMD.
+    const wasmUrl = `${window.location.origin}/ort/ort-wasm-simd-threaded.jsep.wasm`;
+    const wasmRes = await fetch(wasmUrl);
+    if (!wasmRes.ok) {
+      throw new Error(`Failed to fetch ORT WASM (${wasmRes.status})`);
+    }
+    ort.env.wasm.wasmBinary = await wasmRes.arrayBuffer();
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.simd = true;
 
     const backend = await detectPreferredBackend();
     cachedBackend = backend;

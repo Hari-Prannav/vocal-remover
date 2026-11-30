@@ -19,4 +19,13 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('onnxruntime-web')) return 'onnxruntime';
+        },
+      },
+    },
+  },
 });
